@@ -1,0 +1,135 @@
+name: Build MarkItDown for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  MD_VERSION: "0.1.10"
+
+jobs:
+  bundle:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Make synthetic test documents (in a separate environment, not part of the program)
+        run: |
+          TMPM="$(cygpath -m "$RUNNER_TEMP")"
+          python -m venv "$TMPM/testenv"
+          "$TMPM/testenv/Scripts/python.exe" -m pip install -r tests/test-requirements.txt
+          "$TMPM/testenv/Scripts/python.exe" tests/make_testdata.py "$(cygpath -m "$PWD")/testdata"
+
+      - name: Install the pinned packages (checked by SHA-256)
+        run: |
+          python -m pip install --require-hashes --no-deps -r packaging/requirements.txt
+          python -m pip install -r packaging/build-requirements.txt
+          python -m pip check
+          python -c "import importlib.metadata as m, sys; v=m.version('markitdown'); print('markitdown', v); sys.exit(0 if v == '$MD_VERSION' else 1)"
+          python -c "import importlib.util as u, sys; bad=[x for x in ('speech_recognition','pydub','mutagen','azure','youtube_transcript_api') if u.find_spec(x)]; print('unwanted packages installed:', bad); sys.exit(1 if bad else 0)"
+
+      - name: Freeze with PyInstaller
+        run: pyinstaller packaging/md.spec --noconfirm --distpath dist --workpath build
+
+      - name: Assemble the bundle
+        run: |
+          APP=dist/markitdown-windows
+          cp packaging/README-bundle.txt "$APP/README.txt"
+          cp LICENSE "$APP/LICENSE-markitdown-windows-scripts.txt"
+          python scripts/collect_notices.py packaging/requirements.txt "$APP/THIRD-PARTY"
+          ls -la "$APP"
+          du -sh "$APP"
+          if find "$APP" -iname "*speech_recognition*" -o -iname "*mutagen*" -o -iname "*pydub*" | grep -q .; then echo "ERROR: unwanted package in the bundle"; exit 1; fi
+
+      - name: Smoke test - the programs start
+        run: |
+          APP=dist/markitdown-windows
+          "$APP/markitdown.exe" --version
+          "$APP/markitdown.exe" --help | head -5
+
+      - name: Test - the finished program on synthetic documents
+        run: |
+          APP="$(cygpath -m "$PWD")/dist/markitdown-windows"
+          python tests/run_tests.py --data "$(cygpath -m "$PWD")/testdata" \
+            --work "$(cygpath -m "$RUNNER_TEMP")/md work" -- "$APP/markitdown.exe"
+
+      - name: Test - the window can start (Tcl/Tk loads)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\markitdown-windows\markitdown-window.exe" -ArgumentList "--check" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "window check failed with exit code $($p.ExitCode)" }
+
+      - name: Test - the finished window program converts files (self-test mode)
+        shell: pwsh
+        run: |
+          $app = Join-Path $PWD "dist\markitdown-windows"
+          $dir = Join-Path $env:RUNNER_TEMP ("gui test " + [char]0xE9)
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Get-ChildItem testdata -File | Where-Object { $_.Name -like "sample.*" } | ForEach-Object { Copy-Item $_.FullName (Join-Path $dir $_.Name) }
+          $uni = "ripoti-" + [char]0xE9 + "-" + [char]0x4E0D + ".docx"
+          Copy-Item testdata\sample.docx (Join-Path $dir $uni)
+          $report = Join-Path $env:RUNNER_TEMP "gui-report.txt"
+          $env:MD_SELFTEST_REPORT = $report
+          $files = Get-ChildItem $dir | ForEach-Object { '"' + $_.FullName + '"' }
+          $p = Start-Process -FilePath "$app\markitdown-window.exe" -ArgumentList (@("--selftest") + $files) -Wait -PassThru
+          if (Test-Path $report) { Get-Content $report -Encoding UTF8 }
+          if ($p.ExitCode -eq 77) {
+            Write-Warning "no desktop on this runner: the window self-test was skipped"
+          } elseif ($p.ExitCode -ne 0) {
+            throw "window self-test failed with exit code $($p.ExitCode)"
+          } else {
+            $env:PYTHONUTF8 = "1"
+            python tests\check_outputs.py testdata\expected.json $dir
+            if ($LASTEXITCODE -ne 0) { throw "check of the window results failed" }
+          }
+
+      - name: Zip, source package and checksums
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then VER="${GITHUB_REF_NAME}"; else VER="dev-${GITHUB_SHA::7}"; fi
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          mkdir -p sources/python-sdists
+          cp packaging/requirements.txt packaging/build-requirements.txt sources/
+          git archive --format=zip -o sources/markitdown-windows-repo.zip HEAD
+          python scripts/fetch_sdists.py sources/python-sdists packaging/requirements.txt packaging/build-requirements.txt
+          python scripts/make_zip.py dist/markitdown-windows "dist/markitdown-windows-$VER.zip" markitdown-windows
+          python scripts/make_zip.py sources "dist/markitdown-windows-$VER-sources.zip" markitdown-windows-sources
+
+      - name: Write release notes
+        run: |
+          ZIP="markitdown-windows-$VER.zip"
+          SRC="markitdown-windows-$VER-sources.zip"
+          sed -e "s|__ZIP__|$ZIP|g" -e "s|__SOURCES_ZIP__|$SRC|g" \
+              -e "s|__SHA256__|$(cut -d' ' -f1 "dist/$ZIP.sha256")|g" \
+              -e "s|__SOURCES_SHA256__|$(cut -d' ' -f1 "dist/$SRC.sha256")|g" \
+              -e "s|__MD__|$MD_VERSION|g" \
+              RELEASE_TEMPLATE.md > dist/RELEASE_NOTES.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: markitdown-windows
+          path: |
+            dist/markitdown-windows-*.zip
+            dist/markitdown-windows-*.zip.sha256
+            dist/RELEASE_NOTES.md
+
+      - name: Publish release (tag pushes only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: MarkItDown for Windows ${{ github.ref_name }} (unofficial build)
+          body_path: dist/RELEASE_NOTES.md
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: |
+            dist/markitdown-windows-*.zip
+            dist/markitdown-windows-*.zip.sha256
