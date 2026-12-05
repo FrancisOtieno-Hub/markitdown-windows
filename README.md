@@ -1,46 +1,34 @@
-MarkItDown for Windows (unofficial build)
-=========================================
+# MarkItDown for Windows (unofficial build)
 
-MarkItDown turns documents (Word, PowerPoint, Excel, PDF, web pages and more) into plain
-Markdown text. This is an unofficial Windows build of MarkItDown
-(https://github.com/microsoft/markitdown). It is not made or endorsed by Microsoft or by the
-MarkItDown project. No installation is needed: unzip and run.
+Builds a portable Windows version of [MarkItDown](https://github.com/microsoft/markitdown) (MIT, by Microsoft), which converts Word, PowerPoint, Excel, PDF, web pages and other documents to Markdown text. It needs no installation: `markitdown-window.exe` (a small drag-and-drop window) and `markitdown.exe` (command line) in one folder; no Python to install.
 
-HOW TO USE (window)
-  1. Double-click  markitdown-window.exe
-  2. Drag your documents onto the window (not onto markitdown.exe), or click "Add files".
-  3. Click "Convert".
-  Each result is saved next to its original, named after it including the extension:
-  report.docx becomes report.docx.md. Your own files are never changed and never replaced.
-  Open the .md files with Notepad or any text editor.
+Unofficial: not made or endorsed by Microsoft or by the MarkItDown project. Microsoft is a trademark of the Microsoft group of companies. No logo of the project is used.
 
-HOW TO USE (command line)  (your original files are not changed)
-  markitdown.exe is for PowerShell or Command Prompt. Do not drag files onto it: a black
-  window flashes and closes, because it only prints the text and nothing is saved.
-  To drop files, use markitdown-window.exe.
-  .\markitdown.exe report.docx -o report.md
-  .\markitdown.exe slides.pptx > slides.md
-  .\markitdown.exe --help       (all options)
+## How it is built (GitHub Actions, `.github/workflows/build.yml`)
 
-WHAT IT READS
-  Word (.docx), PowerPoint (.pptx), Excel (.xlsx and old .xls), PDF, web pages (.html),
-  CSV, JSON, XML, text, EPUB and ZIP files. Older .doc and .ppt files are NOT supported
-  (open them in Word or LibreOffice and save as .docx / .pptx first).
+One Windows job:
 
-WHAT TO KNOW
-  * PDFs that are pictures of text (scans) give no text: there is no text recognition (OCR)
-    in this build. The window says so and saves nothing for such a file.
-  * Pictures inside documents are not described. Layout is simplified: check the result
-    before you rely on it, especially tables and PDFs with several columns.
-  * Left out on purpose: audio and video files, YouTube, and the cloud options of MarkItDown
-    (--use-docintel, --use-cu). They do not work in this build.
-  * The window never uses the internet. The command-line program can fetch a web address if
-    you give it one instead of a file name (https://...); it does nothing online otherwise.
-  * Windows may warn about an unknown publisher (the files are not code-signed). Check the
-    SHA-256 on the download page before you click "Run anyway".
+1. Makes **synthetic test documents** (invented text) in a separate Python environment (`tests/make_testdata.py`; its packages are pinned in `tests/test-requirements.txt` and are not part of the program).
+2. Installs the pinned packages from `packaging/requirements.txt` **with SHA-256 hashes** (`--require-hashes --no-deps`), then `pip check`, and fails if an unwanted package (audio, YouTube, Azure parts) is present.
+3. Freezes both programs with PyInstaller (`packaging/md.spec`).
+4. Adds the notices (`scripts/collect_notices.py`), then **runs `tests/run_tests.py` against the finished `markitdown.exe`** and **runs the finished window program in its `--selftest` mode** (`gui/md_gui.py`) before zipping. `tests/test_gui.py` tests the window code on Linux under a virtual display (not part of the Windows job).
+5. Makes the zip, the sources zip (build recipe plus source packages from PyPI where they exist) and checksums; on a tag push it publishes a release.
 
-LICENSES AND SOURCE
-  MarkItDown is MIT-licensed. The other libraries have their own licences: see the
-  THIRD-PARTY folder. The "-sources.zip" file next to this download contains the build recipe
-  and the source packages of the libraries where they are published.
-  (Microsoft is a trademark of the Microsoft group of companies.)
+## What is different from upstream
+
+- Only the extras for docx, pdf, pptx, xlsx and xls are included. Audio, YouTube and Azure parts are left out (SpeechRecognition ships a GPL-licensed `flac` program; the rest is cloud access), so `--use-docintel` and `--use-cu` do not work.
+- No text recognition (OCR) and no support for old `.doc` / `.ppt` files (same as upstream).
+- The window never replaces a file: it writes `NAME.EXT.md` (for example `report.docx.md`) next to the original, reserving the name with O_EXCL.
+
+## Make a release (GitHub website only)
+
+1. Open **Actions → Build MarkItDown for Windows → Run workflow** to test a build; download the zip from the run's **Artifacts**.
+2. To publish: **Releases → Draft a new release**, type a new tag such as `v1.0.0-beta.1`, choose **Create new tag on publish**, and publish. The workflow attaches the zip, the sources zip and checksums. Tags containing a dash become pre-releases.
+
+## Update a pinned version
+
+- Python packages: every pin in `packaging/requirements.txt` has a SHA-256 hash of the Windows 64-bit / Python 3.12 file. To update, download the new wheels (`pip download --platform win_amd64 --python-version 3.12 --implementation cp --abi cp312 --only-binary=:all: "markitdown[docx,pdf,pptx,xlsx,xls]==NEW"`), read the licences of every package again, and rewrite the list with their hashes. Also change `MD_VERSION` at the top of the workflow.
+
+## Licences
+
+The scripts here are MIT (see `LICENSE`). Everything packaged keeps its own licence; the download contains the texts and a sources file.
