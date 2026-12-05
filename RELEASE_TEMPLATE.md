@@ -1,6 +1,6 @@
 ## MarkItDown for Windows (unofficial build)
 
-A portable Windows build of [MarkItDown](https://github.com/microsoft/markitdown), which converts Word, PowerPoint, Excel, PDF, web pages and other documents to Markdown text. Unzip it and run `markitdown-window.exe`: drag in documents, click **Convert**. The command-line program `markitdown.exe` is in the same folder (see `README.txt`). No installation, no Python.
+A portable Windows build of [MarkItDown](https://github.com/microsoft/markitdown), which converts Word, PowerPoint, Excel, PDF, web pages and other documents to Markdown text. Unzip it and run `markitdown-window.exe`: drag in documents, click **Convert**. The command-line program `markitdown.exe` is in the same folder; it is for PowerShell or Command Prompt, so do not drag files onto it (see `README.txt`). No installation, no Python.
 
 **This is an experimental, unofficial build. It is not made or endorsed by Microsoft or by the MarkItDown project.**
 
