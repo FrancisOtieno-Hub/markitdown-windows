@@ -12,7 +12,8 @@ import re
 import shutil
 import sys
 
-LICENCE_FILE = re.compile(r"(^|/)(licen[cs]e|copying|notice)[^/]*$", re.I)
+LICENCE_FILE = re.compile(r"(^|/)(licen[cs]e|copying|notice)[^/]*$|(^|/)licen[cs]es/", re.I)
+EXTRA = pathlib.Path(__file__).resolve().parent.parent / "packaging" / "extra-licenses"
 
 
 def pinned_names(requirements):
@@ -56,9 +57,19 @@ def main():
             if LICENCE_FILE.search(str(f).replace("\\", "/")):
                 src = pathlib.Path(dist.locate_file(f))
                 if src.is_file():
-                    folder.mkdir(parents=True, exist_ok=True)
-                    shutil.copy(src, folder / src.name)
+                    rel = str(f).replace("\\", "/")
+                    # files in a "licenses/" folder keep their sub-folders (names can repeat there)
+                    rel = rel.rsplit("licenses/", 1)[1] if "licenses/" in rel.lower() else src.name
+                    target = folder / rel
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy(src, target)
                     count += 1
+        if count == 0:
+            # the package's wheel carries no licence file: use the text kept in packaging/extra-licenses
+            for extra_file in sorted(EXTRA.glob(meta["Name"].lower() + "-*")):
+                folder.mkdir(parents=True, exist_ok=True)
+                shutil.copy(extra_file, folder / extra_file.name.split("-", 1)[1])
+                count += 1
         rows.append((meta["Name"], dist.version, licence_of(meta), homepage_of(meta), count))
     base = pathlib.Path(sys.base_prefix)
     extra = []
@@ -84,6 +95,9 @@ def main():
               "- certifi is MPL-2.0 (its certificate list is included unchanged; source: the sources file).",
               "- Some packages (numpy, onnxruntime, pypdfium2, cryptography, Pillow, lxml) contain further "
               "third-party code; their own licence files, where they have them, are in their folders here.",
+              "- markitdown, magika, flatbuffers and cobble publish no licence file inside their packages. "
+              "For the first three, the licence text from the project's own repository is included; "
+              "cobble's repository has none, so its folder holds the standard BSD 2-Clause text with a note.",
               "- Deliberately NOT included: the audio, youtube and azure extras of markitdown "
               "(SpeechRecognition ships a GPL-licensed flac program). Cloud options of markitdown.exe "
               "(--use-docintel, --use-cu) therefore do not work."]

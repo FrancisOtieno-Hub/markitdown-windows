@@ -15,7 +15,7 @@ A portable Windows build of [MarkItDown](https://github.com/microsoft/markitdown
 
 For every build, an automatic test on Windows runs the finished `markitdown.exe` on synthetic documents made for the test: Word (.docx), Excel (.xlsx and .xls), PowerPoint (.pptx), PDF, HTML, CSV, JSON, XML, text, ZIP and EPUB. The result must contain the expected text. It also checks a file name with spaces and non-English characters, that input files are not changed, and that an unreadable file, a missing file and a PDF page without text end cleanly with no made-up result. It also runs the finished window program in a built-in self-test mode on the same kinds of files and checks the results.
 
-Not tested yet by a person on a Windows PC: everything (this is the first build). Not tested at all: real-world documents (large, scanned, password-protected or damaged files), old `.xls` files from real Excel, very long documents. Please report what you find.
+The window (drag and drop and "Add files") was also tried by hand on a Windows PC, with test files, for Word (.docx), Excel (.xlsx and .xls), PowerPoint (.pptx), PDF, HTML, CSV, JSON, text, XML, ZIP and EPUB, all without errors. Not tested by a person yet: `markitdown.exe` in PowerShell (only the automatic test above covers it). Not tested at all: real-world documents (large, scanned, password-protected or damaged files) and very long documents. Please report what you find.
 
 ### What is different from the original
 
