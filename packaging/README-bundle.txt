@@ -8,13 +8,16 @@ MarkItDown project. No installation is needed: unzip and run.
 
 HOW TO USE (window)
   1. Double-click  markitdown-window.exe
-  2. Drag your documents onto the window, or click "Add files".
+  2. Drag your documents onto the window (not onto markitdown.exe), or click "Add files".
   3. Click "Convert".
   Each result is saved next to its original, named after it including the extension:
   report.docx becomes report.docx.md. Your own files are never changed and never replaced.
   Open the .md files with Notepad or any text editor.
 
 HOW TO USE (command line)  (your original files are not changed)
+  markitdown.exe is for PowerShell or Command Prompt. Do not drag files onto it: a black
+  window flashes and closes, because it only prints the text and nothing is saved.
+  To drop files, use markitdown-window.exe.
   .\markitdown.exe report.docx -o report.md
   .\markitdown.exe slides.pptx > slides.md
   .\markitdown.exe --help       (all options)
